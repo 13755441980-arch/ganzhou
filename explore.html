@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>赣州老城区 · 三维对照</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #05060a; color: #eef1f6;
+               font-family: "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+               overflow: hidden; }
+  #stage { display: flex; width: 100vw; height: 100vh; }
+
+  /* 左：三维 */
+  #left { position: relative; width: 50%; height: 100%; background: #05060a; }
+  #cv { width: 100%; height: 100%; display: block; }
+
+  #title { position: absolute; left: 34px; top: 28px; pointer-events: none; z-index: 3; }
+  #scrim { position: absolute; inset: 0; pointer-events: none; z-index: 2;
+           background:
+             linear-gradient(180deg, rgba(4,5,9,.93) 0%, rgba(4,5,9,.62) 12%, rgba(4,5,9,0) 34%),
+             linear-gradient(0deg, rgba(4,5,9,.9) 0%, rgba(4,5,9,.5) 12%, rgba(4,5,9,0) 30%); }
+  #title h1 { margin: 0; font-size: 26px; letter-spacing: .04em; font-weight: 700; }
+  #title p { margin: 6px 0 0; font-size: 11.5px; color: #7d8493; letter-spacing: .02em; }
+
+  #hint { position: absolute; left: 34px; bottom: 24px; z-index: 5; font-size: 11px;
+          color: #6c7382; pointer-events: none; line-height: 1.7; }
+
+  #tools { position: absolute; right: 20px; top: 26px; display: flex; gap: 8px; z-index: 5; }
+  .btn { border: 1px solid #2b3140; background: #0d1016cc; color: #cfd5e0;
+         font-size: 11.5px; padding: 7px 12px; border-radius: 6px; cursor: pointer;
+         backdrop-filter: blur(6px); transition: .18s; }
+  .btn:hover { border-color: #f5b94a; color: #f5b94a; }
+
+  /* 热点 */
+  .spot { position: absolute; width: 22px; height: 22px; margin: -11px 0 0 -11px;
+          border: 1.6px solid #f5b94a; border-radius: 50%; cursor: pointer;
+          pointer-events: auto;
+          transition: transform .18s, box-shadow .18s, background .18s;
+          display: flex; align-items: center; justify-content: center;
+          font-size: 10px; color: #f5b94a; background: #0a0c11aa; }
+  .spot:hover { transform: scale(1.25); box-shadow: 0 0 0 4px #f5b94a22; }
+  .spot.on { background: #f5b94a; color: #0a0c11; box-shadow: 0 0 0 5px #f5b94a33; }
+  .spotlab { position: absolute; font-size: 11px; color: #dfe4ee; white-space: nowrap;
+             transform: translate(14px, -8px); pointer-events: none;
+             text-shadow: 0 1px 6px #000c; }
+  .spot.dn .spotlab { transform: translate(14px, 7px); }
+  .spot.lf .spotlab { transform: translate(-14px, -8px); text-align: right; right: 22px; }
+  .spot.on .spotlab, .spot:hover .spotlab { color: #f5b94a; }
+
+  /* 右：照片 */
+  #right { width: 50%; height: 100%; border-left: 1px solid #151922;
+           background: #07080c; display: flex; flex-direction: column;
+           padding: 30px 34px 26px; }
+  #rtop { display: flex; align-items: baseline; justify-content: space-between; }
+  #rname { font-size: 22px; font-weight: 700; letter-spacing: .03em; }
+  #rnote { font-size: 11.5px; color: #7d8493; }
+  #rcoord { margin-top: 5px; font-size: 10.5px; color: #5d6472; letter-spacing: .04em; }
+
+  #frame { position: relative; flex: 1; margin-top: 18px; border-radius: 10px;
+           overflow: hidden; background: #0d1016; border: 1px solid #1b2029; }
+  #photo { width: 100%; height: 100%; object-fit: cover; display: block;
+           opacity: 0; transition: opacity .18s ease; }
+  #photo.vis { opacity: 1; }
+  #empty { position: absolute; inset: 0; display: flex; flex-direction: column;
+           align-items: center; justify-content: center; gap: 10px;
+           border: 1px dashed #2f3644; border-radius: 10px; margin: 10px; }
+  #empty b { font-size: 13px; color: #6f7787; font-weight: 500; }
+  #empty span { font-size: 11px; color: #4e5563; }
+
+  #rfoot { margin-top: 14px; font-size: 11px; color: #5d6472; line-height: 1.75; }
+
+  #splash { position: fixed; inset: 0; background: #05060a; display: flex;
+            align-items: center; justify-content: center; flex-direction: column;
+            gap: 14px; z-index: 50; transition: opacity .5s; }
+  #splash .bar { width: 260px; height: 2px; background: #1a1e27; overflow: hidden; }
+  #splash .bar i { display: block; height: 100%; width: 0; background: #f5b94a;
+                   transition: width .25s; }
+  #splash p { font-size: 11.5px; color: #6c7382; }
+  #err { display: none; max-width: 520px; font-size: 12px; color: #ff8f8f;
+         line-height: 1.7; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="left">
+    <canvas id="cv"></canvas>
+    <div id="scrim"></div>
+    <div id="title">
+      <h1>赣州老城区</h1>
+      <p>三维体块 · 1,155 栋实测高度 · 4.4 × 4.4 km</p>
+    </div>
+    <div id="tools">
+      <button class="btn" id="btnReset">复位视角</button>
+      <button class="btn" id="btnSpin">自动旋转</button>
+    </div>
+    <div id="hint">左键拖动旋转 · 滚轮缩放 · 右键拖动平移<br>点击金色亮点，右侧查看该处实拍</div>
+  </div>
+
+  <div id="right">
+    <div id="rtop">
+      <div id="rname">选择一处</div>
+      <div id="rnote">点击左侧亮点</div>
+    </div>
+    <div id="rcoord">&nbsp;</div>
+    <div id="frame">
+      <img id="photo" alt="">
+      <div id="empty">
+        <b>实拍照片待补</b>
+        <span>把照片存为 photos/&lt;key&gt;.jpg 即自动载入</span>
+      </div>
+    </div>
+    <div id="rfoot"></div>
+  </div>
+</div>
+
+<div id="splash">
+  <div class="bar"><i id="pg"></i></div>
+  <p id="ptxt">正在载入三维模型…</p>
+  <div id="err"></div>
+</div>
+
+<script src="./three.min.js"></script>
+<script src="./OrbitControls.js"></script>
+<script src="./GLTFLoader.js"></script>
+<script>
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const errBox = $("err");
+
+  function fail(msg) {
+    $("ptxt").style.display = "none";
+    errBox.style.display = "block";
+    errBox.textContent = msg;
+  }
+  window.addEventListener("error", (e) => fail("运行出错：\n" + (e.message || e)));
+
+  if (!window.THREE) { fail("three.js 没有载入：请确认 three.min.js 与本页在同一目录。"); return; }
+
+  const canvas = $("cv");
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x05060a);
+
+  const camera = new THREE.PerspectiveCamera(42, 1, 1.0, 60000);
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+
+  const hemi = new THREE.HemisphereLight(0xdfe8ff, 0x1a1c22, 1.05);
+  scene.add(hemi);
+  const dir = new THREE.DirectionalLight(0xfff2d8, 1.5);
+  dir.position.set(-1200, 1600, 900);
+  scene.add(dir);
+
+  const controls = new THREE.OrbitControls(camera, renderer.domElement);
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.08;
+  controls.maxPolarAngle = Math.PI * 0.492;
+  controls.minDistance = 220;
+  controls.maxDistance = 9000;
+  controls.rotateSpeed = 0.65;
+
+  let root = null, spots = [], points = [], selected = -1;
+  const failed = new Set();   // 404 过的照片，不再重复请求
+  const markerLayer = document.createElement("div");
+  markerLayer.style.position = "absolute";
+  markerLayer.style.inset = "0";
+  markerLayer.style.pointerEvents = "none";
+  markerLayer.style.zIndex = "3";
+  $("left").appendChild(markerLayer);
+
+  const NOTES = {
+    jianchunmen: ["东城墙 · 贡江码头", "建春门是宋代六座城门之一，门外的浮桥至今仍在使用。它同时是城墙与商业街的交点。"],
+    zaoerxiang: ["2.2 m 的最窄处", "灶儿巷西段最窄处只有两米二。两侧檐口五到八米，巷内仍在营业的有餐馆、理发、香烛铺。"],
+    yugutai: ["城西北高地", "郁孤台是城内少有的高地，辛弃疾在此写下《菩萨蛮》。它提示城墙内并非一块平地。"]
+  };
+
+  function buildMarkers() {
+    points.forEach((p, i) => {
+      const d = document.createElement("div");
+      d.className = "spot" + (i === 1 ? " dn" : i === 2 ? " lf" : "");
+      d.innerHTML = ["①", "②", "③", "④", "⑤", "⑥"][i] || "·";
+      const lab = document.createElement("div");
+      lab.className = "spotlab";
+      lab.textContent = p.name;
+      d.appendChild(lab);
+      d.addEventListener("click", (ev) => { ev.stopPropagation(); select(i); });
+      markerLayer.appendChild(d);
+      spots.push({ el: d, pos: new THREE.Vector3(p.x, p.y, p.z) });
+    });
+  }
+
+  function select(i) {
+    selected = i;
+    spots.forEach((s, k) => s.el.classList.toggle("on", k === i));
+    const p = points[i];
+    $("rname").textContent = p.name;
+    const n = NOTES[p.key] || ["", ""];
+    $("rnote").textContent = n[0] || p.note || "";
+    $("rcoord").textContent = "WGS84  " + p.lat.toFixed(5) + "°N, " + p.lng.toFixed(5) + "°E";
+    const img = $("photo");
+    const show = () => {
+      $("empty").style.display = "none";
+      img.classList.add("vis");
+    };
+    const hide = () => {
+      img.classList.remove("vis");
+      $("empty").style.display = "flex";
+    };
+    img.onload = show;
+    img.onerror = () => { failed.add(p.key); hide(); };
+
+    if (failed.has(p.key)) {
+      // 之前 404 过的照片不再重试，避免每点一次就报一次错
+      hide();
+    } else if (img.dataset.key !== p.key) {
+      // 换点位：先淡出旧图，再换地址
+      img.classList.remove("vis");
+      img.dataset.key = p.key;
+      img.src = "photos/" + p.key + ".jpg";
+      // 已在缓存里（预热过）会立刻 complete，直接淡入，避免中间空白
+      if (img.complete && img.naturalWidth) {
+        if (img.decode) img.decode().then(show).catch(show); else show();
+      }
+    } else {
+      // 点回同一个点位：不动图片
+      if (img.complete && img.naturalWidth) show(); else hide();
+    }
+    $("rfoot").textContent = n[1] || "";
+  }
+
+  const v = new THREE.Vector3();
+  function updateSpots() {
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    spots.forEach((s) => {
+      v.copy(s.pos).project(camera);
+      const x = (v.x * 0.5 + 0.5) * w;
+      const y = (-v.y * 0.5 + 0.5) * h;
+      const vis = v.z < 1;
+      s.el.style.display = vis ? "flex" : "none";
+      s.el.style.left = x + "px";
+      s.el.style.top = y + "px";
+    });
+  }
+
+  function resize() {
+    const w = $("left").clientWidth, h = $("left").clientHeight;
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+  }
+  window.addEventListener("resize", resize);
+  resize();
+
+  const loader = new THREE.GLTFLoader();
+  loader.load("./ganzhou_city.glb",
+    (gltf) => {
+      try {
+        root = gltf.scene;
+        scene.add(root);
+        const bx = new THREE.Box3().setFromObject(root);
+        const sz = bx.getSize(new THREE.Vector3());
+        const span = Math.max(sz.x, sz.z);
+        controls.minDistance = span * 0.05;
+        controls.maxDistance = span * 3.2;
+        frameView();
+        const sp = $("splash");
+        if (sp) { sp.style.opacity = "0"; setTimeout(() => sp.remove(), 600); }
+        window.__ready = true;
+      } catch (err) {
+        fail("初始化出错：\n" + (err && err.stack ? err.stack : err));
+      }
+    },
+    (e) => {
+      if (e.lengthComputable) {
+        const pct = Math.round(e.loaded / e.total * 100);
+        $("pg").style.width = pct + "%";
+        $("ptxt").textContent = "正在载入三维模型… " + pct + "%";
+      }
+    },
+    (e) => fail("模型载入失败：\n" + e + "\n请确认 ganzhou_city.glb 与本页在同一目录，并且是通过 http:// 打开的。")
+  );
+
+  function frameView() {
+    if (!root) return;
+    // 老城核心（城墙内）约在局部坐标 (0, 750)；体块重心偏南，不用它定心
+    const c = new THREE.Vector3(0, 30, 460);
+    if (points.length) {
+      const xs = points.map((p) => p.x), zs = points.map((p) => p.z);
+      c.set((Math.min(...xs) + Math.max(...xs)) / 2, 30,
+            (Math.min(...zs) + Math.max(...zs)) / 2 - 60);
+    }
+    controls.target.copy(c);
+    const dirv = new THREE.Vector3(0.36, 0.64, 0.68).normalize();
+    camera.position.copy(c).addScaledVector(dirv, 1750);
+    camera.updateProjectionMatrix();
+    controls.update();
+  }
+
+  $("btnReset").addEventListener("click", frameView);
+
+  let spin = false;
+  $("btnSpin").addEventListener("click", (e) => {
+    spin = !spin;
+    e.currentTarget.style.color = spin ? "#f5b94a" : "";
+    e.currentTarget.style.borderColor = spin ? "#f5b94a" : "";
+  });
+
+  function loop() {
+    requestAnimationFrame(loop);
+    if (spin && root) root.rotation.y += 0.0016;
+    controls.update();
+    renderer.render(scene, camera);
+    updateSpots();
+  }
+  loop();
+
+  fetch("./explore_points.json").then(r => r.json()).then((arr) => {
+    points = arr;
+    buildMarkers();
+    // 先把三张实拍预热并解码进缓存，点击时不再走网络、也不掉帧
+    points.forEach((p) => {
+      const im = new Image();
+      im.src = "photos/" + p.key + ".jpg";
+      if (im.decode) im.decode().catch(() => {});
+    });
+    if (points.length) select(0);
+  }).catch((e) => fail("点位文件 read 失败：" + e));
+})();
+</script>
+</body>
+</html>
+
+
